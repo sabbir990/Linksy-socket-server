@@ -1,6 +1,9 @@
 import { configDotenv } from "dotenv";
 import { createServer } from "node:http";
 import {Server} from "socket.io"
+import { socketAuth } from "./middleware/socketAuth";
+import getAllFriends from "./Utils/getAllFriends";
+import { FriendType } from "./models/User";
 
 configDotenv();
 
@@ -13,7 +16,26 @@ const io = new Server(httpServer, {
     }
 })
 
-io.on("connection", (socket) => {
+io.use(socketAuth);
+
+io.on("connection", async (socket) => {
+    const userId = socket.data.userId;
+
+    socket.join(`user: ${userId}`)
+
+    const allFriendsIds = await getAllFriends(userId);
+
+    if(!allFriendsIds){
+        return console.log("No users found!");
+    }
+
+    allFriendsIds.forEach((friendUserId: string) => {
+        io.to(`user: ${friendUserId}`).emit("user-online", {
+            userId: userId,
+            status: "online"
+        })
+    })
+
     console.log("User connected to the Socket server: ", socket.id);
 
     socket.emit("welcome", {
