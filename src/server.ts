@@ -20,10 +20,8 @@ io.use(socketAuth);
 
 const onlineUsers = new Set<string>();
 
-const isUserOnline = (friendId: string) => {
-    if (onlineUsers.has(friendId)) {
-        return friendId;
-    }
+const isUserOnline = (friendId: string): boolean => {
+    return onlineUsers.has(friendId);
 }
 
 const getAllOnlineUsers = (friendIds: string[]) => {
@@ -34,48 +32,47 @@ io.on("connection", async (socket) => {
     const userId = socket.data.userId;
 
     onlineUsers.add(userId);
-
-    socket.join(`user: ${userId}`)
-
-    const allFriendsIds = await getAllFriends(userId);
-
-    if (!allFriendsIds) {
-        return console.log("No users found!");
-    }
-
-    const currentlyOnlineFriends = getAllOnlineUsers(allFriendsIds);
-
-    socket.emit("friends:online-snapshot", {
-        allCurrentOnlineFriends: currentlyOnlineFriends
-    })
-
-    allFriendsIds.forEach((friendUserId: string) => {
-        io.to(`user: ${friendUserId}`).emit("user-online", {
-            userId: userId,
-            status: "online"
-        })
-    })
-
-    console.log("User connected to the Socket server: ", socket.id);
-
-    socket.emit("welcome", {
-        message: "Welcome to Linksy Socket Server!"
-    })
+    socket.join(`user: ${userId}`);
 
     socket.on("disconnect", async (reason) => {
         onlineUsers.delete(userId);
 
         const allFriends = await getAllFriends(userId);
-
-        allFriends.forEach(friendId => {
+        allFriends?.forEach((friendId: string) => {
             io.to(`user: ${friendId}`).emit("user-offline", {
                 userId: socket.data.userId,
                 status: "offline" as const,
                 disconnection_reason: reason,
-            })
+            });
         });
     });
-})
+
+    const allFriendsIds = await getAllFriends(userId);
+
+    if (!allFriendsIds) {
+        console.log("No users found!");
+        return;
+    }
+
+    const currentlyOnlineFriends = getAllOnlineUsers(allFriendsIds);
+
+    socket.emit("friends:online-snapshot", {
+        allCurrentOnlineFriends: currentlyOnlineFriends,
+    });
+
+    allFriendsIds.forEach((friendUserId: string) => {
+        io.to(`user: ${friendUserId}`).emit("user-online", {
+            userId: userId,
+            status: "online",
+        });
+    });
+
+    console.log("User connected to the Socket server: ", socket.id);
+
+    socket.emit("welcome", {
+        message: "Welcome to Linksy Socket Server!",
+    });
+});
 
 const PORT = process.env.PORT || 4000;
 
